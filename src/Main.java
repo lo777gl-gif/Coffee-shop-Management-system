@@ -1,0 +1,442 @@
+import models.*;
+import java.sql.*;
+import java.util.ArrayList;
+import java.util.Scanner;
+
+public class Main {
+    private static final Scanner sc = new Scanner(System.in);
+
+    private static final String url = "jdbc:postgresql://localhost:5432/projectdb";
+    private static final String username = "postgres";
+    private static final String password = "0000";
+
+    public static void main(String[] args) {
+        System.out.println("=== Coffee Shop ===");
+
+        while (true) {
+            showMainMenu();
+            System.out.println("Select option: ");
+            int choice = sc.nextInt();
+
+            switch (choice) {
+                case 1: showCustomers(); break;
+                case 2: showMenu(); break;
+                case 3: showOrders(); break;
+                case 4: createOrder(); break;
+                case 5: createCustomer(); break;
+                case 6: showStatistics(); break;
+                case 0:
+                    System.out.println("Goodbye!");
+                    sc.close();
+                    return;
+                default: System.out.println("Invalid option!");
+            }
+        }
+    }
+
+    private static void showMainMenu() {
+        System.out.println("\n=== Main Menu ===");
+        System.out.println("1. View Customers");
+        System.out.println("2. View Menu");
+        System.out.println("3. View Orders");
+        System.out.println("4. Create Order");
+        System.out.println("5. Add Customer");
+        System.out.println("6. Statistics");
+        System.out.println("0. Exit");
+    }
+
+    // ========== Show Clients ==========
+    private static void showCustomers() {
+        System.out.println("\n=== Customers ===");
+        Connection conn = null;
+        Statement stmt = null;
+        ResultSet rs = null;
+
+        try {
+            conn = DriverManager.getConnection(url, username, password);
+            String sql = "SELECT id, phone, email, loyalty_points FROM customers ORDER BY id";
+            stmt = conn.createStatement();
+            rs = stmt.executeQuery(sql);
+
+            while (rs.next()) {
+                Customer customer = new Customer(
+                        rs.getInt("id"),
+                        rs.getString("phone"),
+                        rs.getString("email"),
+                        rs.getInt("loyalty_points")
+                );
+                System.out.println(customer);
+            }
+
+            System.out.println("\nTotal customers: " + getCount(conn, "customers"));
+
+        } catch (SQLException e) {
+            System.out.println("Database error: " + e.getMessage());
+        } finally {
+
+            try {
+                if (rs != null) rs.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+            try {
+                if (stmt != null) stmt.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+            try {
+                if (conn != null) conn.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+        }
+    }
+
+    // ========== SHOW MENU !!! ==========
+    private static void showMenu() {
+        System.out.println("\n=== Coffee Shop Menu ===");
+        Connection conn = null;
+        Statement stmt = null;
+        ResultSet rs = null;
+
+        try {
+            conn = DriverManager.getConnection(url, username, password);
+            String sql = "SELECT id, name, category, price, is_available FROM menu_items WHERE is_available = true ORDER BY category, price";
+            stmt = conn.createStatement();
+            rs = stmt.executeQuery(sql);
+
+            while (rs.next()) {
+                MenuItem item = new MenuItem(
+                        rs.getInt("id"),
+                        rs.getString("name"),
+                        rs.getString("category"),
+                        rs.getDouble("price"),
+                        rs.getBoolean("is_available")
+                );
+                System.out.println(item);
+            }
+
+        } catch (SQLException e) {
+            System.out.println("Database error: " + e.getMessage());
+        } finally {
+            try {
+                if (rs != null) rs.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+            try {
+                if (stmt != null) stmt.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+            try {
+                if (conn != null) conn.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+        }
+    }
+
+    // ========== SHOW ORDERS ==========
+    private static void showOrders() {
+        System.out.println("\n=== Recent Orders ===");
+        Connection conn = null;
+        Statement stmt = null;
+        ResultSet rs = null;
+
+        try {
+            conn = DriverManager.getConnection(url, username, password);
+            String sql = "SELECT o.id, o.customer_id, o.order_time, o.status, o.total_amount, " +
+                    "c.phone as customer_phone " +
+                    "FROM orders o " +
+                    "LEFT JOIN customers c ON o.customer_id = c.id " +
+                    "ORDER BY o.order_time";
+            stmt = conn.createStatement();
+            rs = stmt.executeQuery(sql);
+
+            while (rs.next()) {
+                System.out.println("Order: " + rs.getInt("id") + " - Customer: " +
+                        rs.getInt("customer_id") + ": " +
+                        rs.getDouble("total_amount") + " ₸ - " +
+                        rs.getString("status"));
+            }
+
+            double totalRevenue = getTotalRevenue(conn);
+            System.out.println("\nTotal Revenue: " + totalRevenue + "\n");
+
+        } catch (SQLException e) {
+            System.out.println("Database error: " + e.getMessage());
+        } finally {
+            try {
+                if (rs != null) rs.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+            try {
+                if (stmt != null) stmt.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+            try {
+                if (conn != null) conn.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+        }
+
+    }
+
+    // ========== CREATE ORDER ==========
+    private static void createOrder() {
+        System.out.println("\n=== Create New Order ===");
+
+        showCustomers();
+        System.out.println("\nEnter customer ID: ");
+        int customerId = sc.nextInt();
+        showMenu();
+
+        ArrayList<OrderItem> items = new ArrayList<>();
+        double total = 0;
+
+        while (true) {
+            System.out.print("\nAdd item (enter 0 to finish): ");
+            int itemId = sc.nextInt();
+            if (itemId == 0) { break; }
+
+            System.out.print("Quantity: ");
+            int quantity = sc.nextInt();
+            sc.nextLine();
+
+            double price = getItemPrice(itemId);
+            if (price == 0) {
+                System.out.println("Item not found!");
+                continue;
+            }
+
+            OrderItem item = new OrderItem(0, 0, itemId, quantity, price);
+            items.add(item);
+            total += item.getSubtotal();
+
+            System.out.println("Added: " + quantity + " x item #" + itemId + " = " + item.getSubtotal() + "₸");
+            System.out.println("Current total: " + total + "₸");
+        }
+
+        if (items.isEmpty()) {
+            System.out.println("Order cancelled - no items selected");
+            return;
+        }
+
+        Connection conn = null;
+        PreparedStatement orderStmt = null;
+        PreparedStatement itemStmt = null;
+        PreparedStatement updateStmt = null;
+        ResultSet rs = null;
+
+        try {
+            conn = DriverManager.getConnection(url, username, password);
+            conn.setAutoCommit(false);
+
+            // 1. Создать заказ
+            String orderSql = "INSERT INTO orders (customer_id, status, total_amount) VALUES (?, 'new', ?)";
+            orderStmt = conn.prepareStatement(orderSql, Statement.RETURN_GENERATED_KEYS);
+            orderStmt.setInt(1, customerId);
+            orderStmt.setDouble(2, total);
+            orderStmt.executeUpdate();
+
+            // Получить ID созданного заказа
+            rs = orderStmt.getGeneratedKeys();
+            int orderId = 0;
+            if (rs.next()) {
+                orderId = rs.getInt(1);
+            }
+
+            // 2. Добавить элементы заказа
+            String itemSql = "INSERT INTO order_items (order_id, menu_item_id, quantity, price_at_time) VALUES (?, ?, ?, ?)";
+            itemStmt = conn.prepareStatement(itemSql);
+
+            for (OrderItem item : items) {
+                itemStmt.setInt(1, orderId);
+                itemStmt.setInt(2, item.getMenuItemId());
+                itemStmt.setInt(3, item.getQuantity());
+                itemStmt.setDouble(4, item.getPriceAtTime());
+                itemStmt.addBatch();
+            }
+            itemStmt.executeBatch();
+
+            // 3. Обновить бонусные баллы клиента
+            int points = (int)(total / 100); // 1 балл за каждые 100 тенге
+            String updateSql = "UPDATE customers SET loyalty_points = loyalty_points + ? WHERE id = ?";
+            updateStmt = conn.prepareStatement(updateSql);
+            updateStmt.setInt(1, points);
+            updateStmt.setInt(2, customerId);
+            updateStmt.executeUpdate();
+
+            conn.commit();
+
+            System.out.println("\nOrder #" + orderId + " created successfully!\n");
+            System.out.println("Total: " + total + "₸ | Bonus points added: " + points + "\n");
+
+        } catch (SQLException e) {
+            System.out.println("Error creating order: " + e.getMessage());
+        } finally {
+
+            try {
+                if (rs != null) rs.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+            try {
+                if (orderStmt != null) orderStmt.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+            try {
+                if (itemStmt != null) itemStmt.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+            try {
+                if (updateStmt != null) updateStmt.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+            try {
+                if (conn != null) conn.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+        }
+
+
+    }
+
+    // ========== CREATE CLIENT ==========
+    private static void createCustomer() {
+        System.out.println("\n=== Add New Customer ===");
+
+        sc.nextLine();
+        System.out.print("Phone number: ");
+        String phone = sc.nextLine();
+
+        System.out.print("Email: ");
+        String email = sc.nextLine();
+
+        Connection conn = null;
+        PreparedStatement stmt = null;
+
+        try {
+            conn = DriverManager.getConnection(url, username, password);
+
+            String sql = "INSERT INTO customers (phone, email) VALUES (?, ?)";
+            stmt = conn.prepareStatement(sql);
+            stmt.setString(1, phone);
+            stmt.setString(2, email);
+
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            System.out.println("Error adding customer: " + e.getMessage());
+        } finally {
+            try {
+                if (stmt != null) stmt.close();
+            } catch (SQLException e){
+                System.out.println(e.getMessage());
+            }
+            try {
+                if (conn != null) conn.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+        }
+    }
+
+    // ========== SHOW STATISTIC ==========
+    private static void showStatistics() {
+        System.out.println("\n=== Coffee Shop Statistics ===");
+
+        Connection conn = null;
+        Statement stmt = null;
+        ResultSet rs = null;
+
+        try {
+            conn = DriverManager.getConnection(url, username, password);
+
+            int customerCount = getCount(conn, "customers");
+            int menuCount = getCount(conn, "menu_items");
+            int orderCount = getCount(conn, "orders");
+            double revenue = getTotalRevenue(conn);
+
+            System.out.println("Total Customers: " + customerCount);
+            System.out.println("Menu Items: " + menuCount);
+            System.out.println("Total Orders: " + orderCount);
+            System.out.println("Total Revenue: " + revenue + "₸");
+
+            System.out.println("\n=== Top Selling Items ===");
+            String topSql = "SELECT m.name, SUM(oi.quantity) as total_sold " +
+                    "FROM order_items oi " +
+                    "JOIN menu_items m ON oi.menu_item_id = m.id " +
+                    "GROUP BY m.name " +
+                    "ORDER BY total_sold DESC LIMIT 5";
+
+            stmt = conn.createStatement();
+            rs = stmt.executeQuery(topSql);
+
+            while (rs.next()) {
+                System.out.println(rs.getString("name") + ": " +
+                        rs.getInt("total_sold") + " sold");
+            }
+
+        } catch (SQLException e) {
+            System.out.println("Database error: " + e.getMessage());
+        }
+    }
+
+    // ========== SOME methods ==========
+
+    private static int getCount(Connection conn, String table) throws SQLException {
+        String sql = "SELECT COUNT(*) as count FROM " + table;
+        Statement stmt = conn.createStatement();
+        ResultSet rs = stmt.executeQuery(sql);
+        return (rs.next() ? rs.getInt("count") : 0);
+    }
+
+    private static double getTotalRevenue(Connection conn) throws SQLException {
+        String sql = "SELECT SUM(total_amount) as total FROM orders WHERE status != 'cancelled'";
+        Statement stmt = conn.createStatement();
+        ResultSet rs = stmt.executeQuery(sql);
+        return (rs.next() ? rs.getDouble("total") : 0);
+    }
+
+    private static double getItemPrice(int itemId) {
+        Connection conn = null;
+        PreparedStatement stmt = null;
+        ResultSet rs = null;
+
+        try {
+            conn = DriverManager.getConnection(url, username, password);
+            String sql = "SELECT price FROM menu_items WHERE id = ? AND is_available = true";
+            stmt = conn.prepareStatement(sql);
+            stmt.setInt(1, itemId);
+            rs = stmt.executeQuery();
+            return rs.next() ? rs.getDouble("price") : 0;
+        } catch (SQLException e) {
+            return 0;
+        } finally {
+            try {
+                if (rs != null) rs.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+            try {
+                if (stmt != null) stmt.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+            try {
+                if (conn != null) conn.close();
+            } catch (SQLException e) {
+                System.out.println(e.getMessage());
+            }
+        }
+
+    }
+}
