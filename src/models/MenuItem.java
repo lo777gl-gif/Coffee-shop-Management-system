@@ -31,6 +31,6 @@ public class MenuItem {
 
     @Override
     public String toString() {
-        return id + ": " + name + " - " + category + " - is " + (isAvailable ? "Available" : "not Available");
+        return id + ": " + name + " - " + category + " - " + price  + "tg - is " + (isAvailable ? "Available" : "not Available");
     }
 }

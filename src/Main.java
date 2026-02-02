@@ -1,17 +1,20 @@
 import models.*;
+import config.*;
 import java.sql.*;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 
 public class Main {
     private static final Scanner sc = new Scanner(System.in);
-
-    private static final String url = "jdbc:postgresql://localhost:5432/projectdb";
-    private static final String username = "postgres";
-    private static final String password = "0000";
+    private static String currentUserRole = "viewer"; // 5. Role Management
 
     public static void main(String[] args) {
+        DatabaseConfig db = DatabaseConfig.getInstance();
+
         System.out.println("=== Coffee Shop ===");
+        System.out.print("Enter your role (admin/customer): ");
+        currentUserRole = sc.next().toLowerCase();
 
         while (true) {
             showMainMenu();
@@ -24,10 +27,17 @@ public class Main {
                 case 3: showOrders(); break;
                 case 4: createOrder(); break;
                 case 5: createCustomer(); break;
-                case 6: showStatistics(); break;
+                case 6:
+                    // 5. Role Management - ограничение доступа
+                    if (currentUserRole.equals("admin")) { showStatistics(); }
+                    else { System.out.println("Access denied! Admins only."); }
+                    break;
+                case 7:
+                    System.out.print("Enter Order ID for full info: ");
+                    getFullOrderDescription(sc.nextInt());
+                    break;
                 case 0:
                     System.out.println("Goodbye!");
-                    sc.close();
                     return;
                 default: System.out.println("Invalid option!");
             }
@@ -35,25 +45,52 @@ public class Main {
     }
 
     private static void showMainMenu() {
-        System.out.println("\n=== Main Menu ===");
+        System.out.println("\n=== Main Menu (Role: " + currentUserRole + ") ===");
         System.out.println("1. View Customers");
         System.out.println("2. View Menu");
         System.out.println("3. View Orders");
         System.out.println("4. Create Order");
         System.out.println("5. Add Customer");
-        System.out.println("6. Statistics");
+        System.out.println("6. Statistics (Admins only)");
+        System.out.println("7. Get Full Order Description");
         System.out.println("0. Exit");
+    }
+
+    // ========= All information (allowed for admins) =========
+    private static void getFullOrderDescription(int orderId) {
+        DatabaseConfig db = DatabaseConfig.getInstance();
+        String sql = "SELECT o.id, c.email, m.name as item_name, oi.quantity " +
+                "FROM orders o " +
+                "JOIN customers c ON o.customer_id = c.id " +
+                "JOIN order_items oi ON o.id = oi.order_id " +
+                "JOIN menu_items m ON oi.menu_item_id = m.id " +
+                "WHERE o.id = ?";
+
+        try (Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
+            PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, orderId);
+            ResultSet rs = pstmt.executeQuery();
+            System.out.println("\n--- Detailed Order Info ---");
+            while (rs.next()) {
+                System.out.println("Order ID: " + rs.getInt("id") +
+                        " | Customer: " + rs.getString("email") +
+                        " | Item: " + rs.getString("item_name") +
+                        " | Qty: " + rs.getInt("quantity"));
+            }
+        } catch (SQLException e) { System.out.println(e.getMessage()); }
     }
 
     // ========== Show Clients ==========
     private static void showCustomers() {
         System.out.println("\n=== Customers ===");
+
+        DatabaseConfig db = DatabaseConfig.getInstance();
         Connection conn = null;
         Statement stmt = null;
         ResultSet rs = null;
 
         try {
-            conn = DriverManager.getConnection(url, username, password);
+            conn = DriverManager.getConnection(db.url, db.username, db.password);
             String sql = "SELECT id, phone, email, loyalty_points FROM customers ORDER BY id";
             stmt = conn.createStatement();
             rs = stmt.executeQuery(sql);
@@ -92,28 +129,32 @@ public class Main {
         }
     }
 
-    // ========== SHOW MENU !!! ==========
+    // ========== SHOW MENU ==========
     private static void showMenu() {
-        System.out.println("\n=== Coffee Shop Menu ===");
+        DatabaseConfig db = DatabaseConfig.getInstance();
         Connection conn = null;
         Statement stmt = null;
         ResultSet rs = null;
 
+        System.out.println("\n=== Coffee Shop Menu ===");
+
+        List<MenuItem> menuList = new ArrayList<>();
+
         try {
-            conn = DriverManager.getConnection(url, username, password);
-            String sql = "SELECT id, name, category, price, is_available FROM menu_items WHERE is_available = true ORDER BY category, price";
+            conn = DriverManager.getConnection(db.url, db.username, db.password);
+            String sql = "SELECT id, name, category, price, is_available FROM menu_items WHERE is_available = true ORDER BY id";
             stmt = conn.createStatement();
             rs = stmt.executeQuery(sql);
 
             while (rs.next()) {
-                MenuItem item = new MenuItem(
-                        rs.getInt("id"),
-                        rs.getString("name"),
-                        rs.getString("category"),
-                        rs.getDouble("price"),
-                        rs.getBoolean("is_available")
-                );
-                System.out.println(item);
+                MenuItem item = ModelFactory.createMenuItem(rs);
+                menuList.add(item);
+            }
+
+            if (menuList.isEmpty()) {
+                System.out.println("Menu is empty.");
+            } else {
+                menuList.forEach(item -> System.out.println(item));
             }
 
         } catch (SQLException e) {
@@ -140,12 +181,14 @@ public class Main {
     // ========== SHOW ORDERS ==========
     private static void showOrders() {
         System.out.println("\n=== Recent Orders ===");
+
+        DatabaseConfig db = DatabaseConfig.getInstance();
         Connection conn = null;
         Statement stmt = null;
         ResultSet rs = null;
 
         try {
-            conn = DriverManager.getConnection(url, username, password);
+            conn = DriverManager.getConnection(db.url, db.username, db.password);
             String sql = "SELECT o.id, o.customer_id, o.order_time, o.status, o.total_amount, " +
                     "c.phone as customer_phone " +
                     "FROM orders o " +
@@ -226,6 +269,7 @@ public class Main {
             return;
         }
 
+        DatabaseConfig db = DatabaseConfig.getInstance();
         Connection conn = null;
         PreparedStatement orderStmt = null;
         PreparedStatement itemStmt = null;
@@ -233,7 +277,7 @@ public class Main {
         ResultSet rs = null;
 
         try {
-            conn = DriverManager.getConnection(url, username, password);
+            conn = DriverManager.getConnection(db.url, db.username, db.password);
             conn.setAutoCommit(false);
 
             // 1. Создать заказ
@@ -243,7 +287,6 @@ public class Main {
             orderStmt.setDouble(2, total);
             orderStmt.executeUpdate();
 
-            // Получить ID созданного заказа
             rs = orderStmt.getGeneratedKeys();
             int orderId = 0;
             if (rs.next()) {
@@ -321,11 +364,19 @@ public class Main {
         System.out.print("Email: ");
         String email = sc.nextLine();
 
+        if (!email.contains("@") || !(phone.startsWith("8") || phone.startsWith("+"))) {
+            System.out.println("Validation failed!");
+            System.out.println("- Email must contain '@'");
+            System.out.println("- Phone must start with '8' or '+'");
+            return;
+        }
+
+        DatabaseConfig db = DatabaseConfig.getInstance();
         Connection conn = null;
         PreparedStatement stmt = null;
 
         try {
-            conn = DriverManager.getConnection(url, username, password);
+            conn = DriverManager.getConnection(db.url, db.username, db.password);
 
             String sql = "INSERT INTO customers (phone, email) VALUES (?, ?)";
             stmt = conn.prepareStatement(sql);
@@ -353,12 +404,13 @@ public class Main {
     private static void showStatistics() {
         System.out.println("\n=== Coffee Shop Statistics ===");
 
+        DatabaseConfig db = DatabaseConfig.getInstance();
         Connection conn = null;
         Statement stmt = null;
         ResultSet rs = null;
 
         try {
-            conn = DriverManager.getConnection(url, username, password);
+            conn = DriverManager.getConnection(db.url, db.username, db.password);
 
             int customerCount = getCount(conn, "customers");
             int menuCount = getCount(conn, "menu_items");
@@ -391,7 +443,6 @@ public class Main {
     }
 
     // ========== SOME methods ==========
-
     private static int getCount(Connection conn, String table) throws SQLException {
         String sql = "SELECT COUNT(*) as count FROM " + table;
         Statement stmt = conn.createStatement();
@@ -407,12 +458,13 @@ public class Main {
     }
 
     private static double getItemPrice(int itemId) {
+        DatabaseConfig db = DatabaseConfig.getInstance();
         Connection conn = null;
         PreparedStatement stmt = null;
         ResultSet rs = null;
 
         try {
-            conn = DriverManager.getConnection(url, username, password);
+            conn = DriverManager.getConnection(db.url, db.username, db.password);
             String sql = "SELECT price FROM menu_items WHERE id = ? AND is_available = true";
             stmt = conn.prepareStatement(sql);
             stmt.setInt(1, itemId);
