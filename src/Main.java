@@ -7,7 +7,7 @@ import java.util.Scanner;
 
 public class Main {
     private static final Scanner sc = new Scanner(System.in);
-    private static String currentUserRole = "viewer"; // 5. Role Management
+    private static String currentUserRole = "viewer";
 
     public static void main(String[] args) {
         DatabaseConfig db = DatabaseConfig.getInstance();
@@ -16,25 +16,44 @@ public class Main {
         System.out.print("Enter your role (admin/customer): ");
         currentUserRole = sc.next().toLowerCase();
 
+        if (currentUserRole.trim().isEmpty() || (!(currentUserRole.equals("admin")) && !(currentUserRole.equals("customer")))) {
+            System.out.println("No role entered. Now you are just viewer");
+            currentUserRole = "viewer";
+        }
+
         while (true) {
             showMainMenu();
             System.out.println("Select option: ");
             int choice = sc.nextInt();
 
             switch (choice) {
-                case 1: showCustomers(); break;
+                case 1:
+                    if (currentUserRole.equals("admin") || currentUserRole.equals("customer")) { showCustomers(); }
+                    else { System.out.println("Access denied! for Admins or Customers."); }
+                    break;
                 case 2: showMenu(); break;
-                case 3: showOrders(); break;
-                case 4: createOrder(); break;
-                case 5: createCustomer(); break;
+                case 3:
+                    if (currentUserRole.equals("admin") || currentUserRole.equals("customer")) { showOrders(); }
+                    else { System.out.println("Access denied! for Admins or Customers."); }
+                    break;
+                case 4:
+                    if (currentUserRole.equals("admin") || currentUserRole.equals("customer")) { createOrder(); }
+                    else { System.out.println("Access denied! for Admins or Customers."); }
+                    break;
+                case 5:
+                    if (currentUserRole.equals("admin")) { createCustomer(); }
+                    else { System.out.println("Access denied! Admins only."); }
+                    break;
                 case 6:
-                    // 5. Role Management - ограничение доступа
                     if (currentUserRole.equals("admin")) { showStatistics(); }
                     else { System.out.println("Access denied! Admins only."); }
                     break;
                 case 7:
-                    System.out.print("Enter Order ID for full info: ");
-                    getFullOrderDescription(sc.nextInt());
+                    if (currentUserRole.equals("admin") || currentUserRole.equals("customer")) {
+                        System.out.print("Enter Order ID for full info: ");
+                        getFullOrderDescription(sc.nextInt());
+                    }
+                    else { System.out.println("Access denied! for Admins or Customers."); }
                     break;
                 case 0:
                     System.out.println("Goodbye!");
@@ -58,6 +77,10 @@ public class Main {
 
     // ========= All information (allowed for admins) =========
     private static void getFullOrderDescription(int orderId) {
+        if (orderId > getLastOrderId() || orderId <= 0) {
+            System.out.println("Invalid id!");
+            return;
+        }
         DatabaseConfig db = DatabaseConfig.getInstance();
         String sql = "SELECT o.id, c.email, m.name as item_name, oi.quantity " +
                 "FROM orders o " +
@@ -75,7 +98,7 @@ public class Main {
                 System.out.println("Order ID: " + rs.getInt("id") +
                         " | Customer: " + rs.getString("email") +
                         " | Item: " + rs.getString("item_name") +
-                        " | Qty: " + rs.getInt("quantity"));
+                        " | Quantity: " + rs.getInt("quantity"));
             }
         } catch (SQLException e) { System.out.println(e.getMessage()); }
     }
@@ -236,6 +259,12 @@ public class Main {
         showCustomers();
         System.out.println("\nEnter customer ID: ");
         int customerId = sc.nextInt();
+
+        if (customerId > getLastCustomerId() || customerId <= 0) {
+            System.out.println("Invalid id!");
+            return;
+        }
+
         showMenu();
 
         ArrayList<OrderItem> items = new ArrayList<>();
@@ -245,9 +274,17 @@ public class Main {
             System.out.print("\nAdd item (enter 0 to finish): ");
             int itemId = sc.nextInt();
             if (itemId == 0) { break; }
+            else if (itemId > getLastItemId() || itemId <= 0) {
+                System.out.println("invalid input!");
+                return;
+            }
 
             System.out.print("Quantity: ");
             int quantity = sc.nextInt();
+            if (quantity <= 0) {
+                System.out.println("Invalid input!");
+                return;
+            }
             sc.nextLine();
 
             double price = getItemPrice(itemId);
@@ -293,7 +330,6 @@ public class Main {
                 orderId = rs.getInt(1);
             }
 
-            // 2. Добавить элементы заказа
             String itemSql = "INSERT INTO order_items (order_id, menu_item_id, quantity, price_at_time) VALUES (?, ?, ?, ?)";
             itemStmt = conn.prepareStatement(itemSql);
 
@@ -306,8 +342,7 @@ public class Main {
             }
             itemStmt.executeBatch();
 
-            // 3. Обновить бонусные баллы клиента
-            int points = (int)(total / 100); // 1 балл за каждые 100 тенге
+            int points = (int)(total / 100); // 1 point for every 100 tg
             String updateSql = "UPDATE customers SET loyalty_points = loyalty_points + ? WHERE id = ?";
             updateStmt = conn.prepareStatement(updateSql);
             updateStmt.setInt(1, points);
@@ -491,4 +526,58 @@ public class Main {
         }
 
     }
+
+    private static int getLastCustomerId() {
+        DatabaseConfig db = DatabaseConfig.getInstance();
+        String sql = "SELECT MAX(id) FROM customers";
+
+        try (Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+
+            if (rs.next()) {
+                return rs.getInt(1);
+            }
+        } catch (SQLException e) {
+            System.out.println(e.getMessage());
+        }
+        return 0;
+    }
+
+    private static int getLastOrderId() {
+        DatabaseConfig db = DatabaseConfig.getInstance();
+        String sql = "SELECT MAX(id) FROM orders";
+
+        try (Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+
+            if (rs.next()) {
+                return rs.getInt(1);
+            }
+        } catch (SQLException e) {
+            System.out.println(e.getMessage());
+        }
+        return 0;
+    }
+
+    private static int getLastItemId() {
+        DatabaseConfig db = DatabaseConfig.getInstance();
+        String sql = "SELECT MAX(id) FROM menu_items";
+
+        try (Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+
+            if (rs.next()) {
+                return rs.getInt(1);
+            }
+        } catch (SQLException e) {
+            System.out.println(e.getMessage());
+        }
+        return 0;
+    }
 }
+
+
+
