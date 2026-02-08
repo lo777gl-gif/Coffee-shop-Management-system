@@ -395,14 +395,17 @@ public class Main {
         sc.nextLine();
         System.out.print("Phone number: ");
         String phone = sc.nextLine();
+        boolean hasLetter = phone.matches(".*\\p{L}.*");
+
 
         System.out.print("Email: ");
         String email = sc.nextLine();
 
-        if (!email.contains("@") || !(phone.startsWith("8") || phone.startsWith("+"))) {
+        if (!email.contains("@") || !(phone.startsWith("8") || phone.startsWith("+")) || hasLetter) {
             System.out.println("Validation failed!");
             System.out.println("- Email must contain '@'");
             System.out.println("- Phone must start with '8' or '+'");
+            System.out.println("- Phone number contains letter(s)");
             return;
         }
 
