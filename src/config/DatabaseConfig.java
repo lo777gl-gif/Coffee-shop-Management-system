@@ -8,6 +8,10 @@ public class DatabaseConfig {
 
     private DatabaseConfig() {}
 
+    /**
+     * Singleton pattern implementation for Database
+     * @return instance of DatabaseConfig
+     */
     public static DatabaseConfig getInstance() {
         if (instance == null) {
             instance = new DatabaseConfig();

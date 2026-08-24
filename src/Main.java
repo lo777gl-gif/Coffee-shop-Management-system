@@ -1,5 +1,6 @@
 import models.*;
 import config.*;
+
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -7,23 +8,24 @@ import java.util.Scanner;
 
 public class Main {
     private static final Scanner sc = new Scanner(System.in);
-    private static String currentUserRole = "viewer";
+    private static String currentUserRole;
 
     public static void main(String[] args) {
         DatabaseConfig db = DatabaseConfig.getInstance();
 
         System.out.println("=== Coffee Shop ===");
         System.out.print("Enter your role (admin/customer): ");
-        currentUserRole = sc.next().toLowerCase();
+        currentUserRole = sc.next().toLowerCase().trim();
 
-        if (currentUserRole.trim().isEmpty() || (!(currentUserRole.equals("admin")) && !(currentUserRole.equals("customer")))) {
+        // Check for your role, if not both admin or customer, you'll be viewer
+        if (currentUserRole.isEmpty() || (!(currentUserRole.equals("admin")) && !(currentUserRole.equals("customer")))) {
             System.out.println("No role entered. Now you are just viewer");
             currentUserRole = "viewer";
         }
 
+        // main loop where work everything
         while (true) {
             showMainMenu();
-            System.out.println("Select option: ");
             int choice = sc.nextInt();
 
             switch (choice) {
@@ -73,6 +75,7 @@ public class Main {
         System.out.println("6. Statistics (Admins only)");
         System.out.println("7. Get Full Order Description");
         System.out.println("0. Exit");
+        System.out.println("Select option: ");
     }
 
     // ========= All information (allowed for admins) =========
@@ -581,6 +584,3 @@ public class Main {
         return 0;
     }
 }
-
-
-

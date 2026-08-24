@@ -33,13 +33,16 @@ public class OrderItem {
     public double getPriceAtTime() {
         return priceAtTime;
     }
+    public double getSubtotal() {
+        return priceAtTime * quantity;
+    }
+
     public void setId(int id) {
         this.id = id;
     }
     public void setOrderId(int orderId) {
         this.orderId = orderId;
     }
-
     public void setMenuItemId(int menuItemId) {
         this.menuItemId = menuItemId;
     }
@@ -50,12 +53,9 @@ public class OrderItem {
         this.priceAtTime = priceAtTime;
     }
 
-    public double getSubtotal() {
-        return priceAtTime * quantity;
-    }
 
-    public void changeQuantity(int amount) {
-        this.quantity += amount;
+    public void changeQuantity(int quantity) {
+        this.quantity = quantity;
     }
 
     @Override
