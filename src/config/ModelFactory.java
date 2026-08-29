@@ -1,6 +1,7 @@
 package config;
 import models.MenuItem;
-import java.sql.*;
+import java.sql.SQLException;
+import java.sql.ResultSet;
 
 public class ModelFactory {
     /**

@@ -11,6 +11,7 @@ public class Main {
     private static String currentUserRole;
 
     public static void main(String[] args) {
+
         DatabaseConfig db = DatabaseConfig.getInstance();
 
         System.out.println("=== Coffee Shop ===");
@@ -80,101 +81,91 @@ public class Main {
 
     // ========= All information (allowed for admins) =========
     private static void getFullOrderDescription(int orderId) {
+
         if (orderId > getLastOrderId() || orderId <= 0) {
             System.out.println("Invalid id!");
             return;
         }
         DatabaseConfig db = DatabaseConfig.getInstance();
-        String sql = "SELECT o.id, c.email, m.name as item_name, oi.quantity " +
-                "FROM orders o " +
-                "JOIN customers c ON o.customer_id = c.id " +
-                "JOIN order_items oi ON o.id = oi.order_id " +
-                "JOIN menu_items m ON oi.menu_item_id = m.id " +
-                "WHERE o.id = ?";
+        String sql = """
+            SELECT o.id, c.email, m.name as item_name, oi.quantity
+            FROM orders o
+            JOIN customers c ON o.customer_id = c.id 
+            JOIN order_items oi ON o.id = oi.order_id 
+            JOIN menu_items m ON oi.menu_item_id = m.id 
+            WHERE o.id = ?
+            """;
 
         try (Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
-            PreparedStatement pstmt = conn.prepareStatement(sql)) {
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
             pstmt.setInt(1, orderId);
-            ResultSet rs = pstmt.executeQuery();
-            System.out.println("\n--- Detailed Order Info ---");
-            while (rs.next()) {
-                System.out.println("Order ID: " + rs.getInt("id") +
-                        " | Customer: " + rs.getString("email") +
-                        " | Item: " + rs.getString("item_name") +
-                        " | Quantity: " + rs.getInt("quantity"));
+
+            try (ResultSet rs = pstmt.executeQuery()) {
+                System.out.println("\n--- Detailed Order Info ---");
+                while (rs.next()) {
+                    System.out.println("Order ID: " + rs.getInt("id") +
+                            " | Customer: " + rs.getString("email") +
+                            " | Item: " + rs.getString("item_name") +
+                            " | Quantity: " + rs.getInt("quantity"));
+                }
             }
-        } catch (SQLException e) { System.out.println(e.getMessage()); }
+
+        } catch (SQLException e) {
+            System.err.println("Ошибка базы данных: " + e.getMessage());
+            e.printStackTrace();
+        }
     }
 
     // ========== Show Clients ==========
     private static void showCustomers() {
+
         System.out.println("\n=== Customers ===");
 
         DatabaseConfig db = DatabaseConfig.getInstance();
-        Connection conn = null;
-        Statement stmt = null;
-        ResultSet rs = null;
+        String sql = "SELECT id, phone, email, loyalty_points FROM customers ORDER BY id";
 
-        try {
-            conn = DriverManager.getConnection(db.url, db.username, db.password);
-            String sql = "SELECT id, phone, email, loyalty_points FROM customers ORDER BY id";
-            stmt = conn.createStatement();
-            rs = stmt.executeQuery(sql);
+        try (Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
+            PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
-            while (rs.next()) {
-                Customer customer = new Customer(
-                        rs.getInt("id"),
-                        rs.getString("phone"),
-                        rs.getString("email"),
-                        rs.getInt("loyalty_points")
-                );
-                System.out.println(customer);
+            try (ResultSet rs = pstmt.executeQuery()) {
+                while (rs.next()) {
+                    Customer customer = new Customer(
+                            rs.getInt("id"),
+                            rs.getString("phone"),
+                            rs.getString("email"),
+                            rs.getInt("loyalty_points")
+                    );
+                    System.out.println(customer);
+                }
             }
-
             System.out.println("\nTotal customers: " + getCount(conn, "customers"));
 
         } catch (SQLException e) {
-            System.out.println("Database error: " + e.getMessage());
-        } finally {
-
-            try {
-                if (rs != null) rs.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
-            try {
-                if (stmt != null) stmt.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
-            try {
-                if (conn != null) conn.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
+            System.err.println("Ошибка базы данных: " + e.getMessage());
+            e.printStackTrace();
         }
+
     }
 
     // ========== SHOW MENU ==========
     private static void showMenu() {
-        DatabaseConfig db = DatabaseConfig.getInstance();
-        Connection conn = null;
-        Statement stmt = null;
-        ResultSet rs = null;
 
         System.out.println("\n=== Coffee Shop Menu ===");
 
+        DatabaseConfig db = DatabaseConfig.getInstance();
+        String sql = "SELECT id, name, category, price, is_available FROM menu_items WHERE is_available = true ORDER BY id";
+
         List<MenuItem> menuList = new ArrayList<>();
 
-        try {
-            conn = DriverManager.getConnection(db.url, db.username, db.password);
-            String sql = "SELECT id, name, category, price, is_available FROM menu_items WHERE is_available = true ORDER BY id";
-            stmt = conn.createStatement();
-            rs = stmt.executeQuery(sql);
+        try(Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
+            PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
-            while (rs.next()) {
-                MenuItem item = ModelFactory.createMenuItem(rs);
-                menuList.add(item);
+            try(ResultSet rs = pstmt.executeQuery()) {
+                while (rs.next()) {
+                    MenuItem item = ModelFactory.createMenuItem(rs);
+                    menuList.add(item);
+                }
             }
 
             if (menuList.isEmpty()) {
@@ -185,49 +176,34 @@ public class Main {
 
         } catch (SQLException e) {
             System.out.println("Database error: " + e.getMessage());
-        } finally {
-            try {
-                if (rs != null) rs.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
-            try {
-                if (stmt != null) stmt.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
-            try {
-                if (conn != null) conn.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
+            e.printStackTrace();
         }
+
     }
 
     // ========== SHOW ORDERS ==========
     private static void showOrders() {
+
         System.out.println("\n=== Recent Orders ===");
 
         DatabaseConfig db = DatabaseConfig.getInstance();
-        Connection conn = null;
-        Statement stmt = null;
-        ResultSet rs = null;
+        String sql = "SELECT o.id, o.customer_id, o.order_time, o.status, o.total_amount, " +
+                "c.phone as customer_phone " +
+                "FROM orders o " +
+                "LEFT JOIN customers c ON o.customer_id = c.id " +
+                "ORDER BY o.order_time";
 
-        try {
-            conn = DriverManager.getConnection(db.url, db.username, db.password);
-            String sql = "SELECT o.id, o.customer_id, o.order_time, o.status, o.total_amount, " +
-                    "c.phone as customer_phone " +
-                    "FROM orders o " +
-                    "LEFT JOIN customers c ON o.customer_id = c.id " +
-                    "ORDER BY o.order_time";
-            stmt = conn.createStatement();
-            rs = stmt.executeQuery(sql);
+        try(Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
+            PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
-            while (rs.next()) {
-                System.out.println("Order: " + rs.getInt("id") + " - Customer: " +
-                        rs.getInt("customer_id") + ": " +
-                        rs.getDouble("total_amount") + " ₸ - " +
-                        rs.getString("status"));
+
+            try(ResultSet rs = pstmt.executeQuery()) {
+                while (rs.next()) {
+                    System.out.println("Order: " + rs.getInt("id") + " - Customer: " +
+                            rs.getInt("customer_id") + ": " +
+                            rs.getDouble("total_amount") + " ₸ - " +
+                            rs.getString("status"));
+                }
             }
 
             double totalRevenue = getTotalRevenue(conn);
@@ -235,34 +211,19 @@ public class Main {
 
         } catch (SQLException e) {
             System.out.println("Database error: " + e.getMessage());
-        } finally {
-            try {
-                if (rs != null) rs.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
-            try {
-                if (stmt != null) stmt.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
-            try {
-                if (conn != null) conn.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
+            e.printStackTrace();
         }
 
     }
 
     // ========== CREATE ORDER ==========
     private static void createOrder() {
+
         System.out.println("\n=== Create New Order ===");
-
         showCustomers();
-        System.out.println("\nEnter customer ID: ");
-        int customerId = sc.nextInt();
+        System.out.println("\nEnter customer ID from whom the order: ");
 
+        int customerId = sc.nextInt();
         if (customerId > getLastCustomerId() || customerId <= 0) {
             System.out.println("Invalid id!");
             return;
@@ -277,7 +238,7 @@ public class Main {
             System.out.print("\nAdd item (enter 0 to finish): ");
             int itemId = sc.nextInt();
             if (itemId == 0) { break; }
-            else if (itemId > getLastItemId() || itemId <= 0) {
+            else if (itemId > getLastItemId() || itemId < 0) {
                 System.out.println("invalid input!");
                 return;
             }
@@ -310,31 +271,25 @@ public class Main {
         }
 
         DatabaseConfig db = DatabaseConfig.getInstance();
-        Connection conn = null;
-        PreparedStatement orderStmt = null;
-        PreparedStatement itemStmt = null;
-        PreparedStatement updateStmt = null;
-        ResultSet rs = null;
+        String orderSql = "INSERT INTO orders (customer_id, status, total_amount) VALUES (?, 'new', ?)";
+        String itemSql = "INSERT INTO order_items (order_id, menu_item_id, quantity, price_at_time) VALUES (?, ?, ?, ?)";
+        String updateSql = "UPDATE customers SET loyalty_points = loyalty_points + ? WHERE id = ?";
 
-        try {
-            conn = DriverManager.getConnection(db.url, db.username, db.password);
+        try(Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
+            PreparedStatement orderStmt = conn.prepareStatement(orderSql, Statement.RETURN_GENERATED_KEYS)) {
+
             conn.setAutoCommit(false);
-
-            // 1. Создать заказ
-            String orderSql = "INSERT INTO orders (customer_id, status, total_amount) VALUES (?, 'new', ?)";
-            orderStmt = conn.prepareStatement(orderSql, Statement.RETURN_GENERATED_KEYS);
             orderStmt.setInt(1, customerId);
             orderStmt.setDouble(2, total);
             orderStmt.executeUpdate();
 
-            rs = orderStmt.getGeneratedKeys();
+            ResultSet rs = orderStmt.getGeneratedKeys();
             int orderId = 0;
             if (rs.next()) {
                 orderId = rs.getInt(1);
             }
 
-            String itemSql = "INSERT INTO order_items (order_id, menu_item_id, quantity, price_at_time) VALUES (?, ?, ?, ?)";
-            itemStmt = conn.prepareStatement(itemSql);
+            PreparedStatement itemStmt = conn.prepareStatement(itemSql);
 
             for (OrderItem item : items) {
                 itemStmt.setInt(1, orderId);
@@ -346,8 +301,8 @@ public class Main {
             itemStmt.executeBatch();
 
             int points = (int)(total / 100); // 1 point for every 100 tg
-            String updateSql = "UPDATE customers SET loyalty_points = loyalty_points + ? WHERE id = ?";
-            updateStmt = conn.prepareStatement(updateSql);
+
+            PreparedStatement updateStmt = conn.prepareStatement(updateSql);
             updateStmt.setInt(1, points);
             updateStmt.setInt(2, customerId);
             updateStmt.executeUpdate();
@@ -359,35 +314,8 @@ public class Main {
 
         } catch (SQLException e) {
             System.out.println("Error creating order: " + e.getMessage());
-        } finally {
-
-            try {
-                if (rs != null) rs.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
-            try {
-                if (orderStmt != null) orderStmt.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
-            try {
-                if (itemStmt != null) itemStmt.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
-            try {
-                if (updateStmt != null) updateStmt.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
-            try {
-                if (conn != null) conn.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
+            e.printStackTrace();
         }
-
 
     }
 
@@ -399,7 +327,6 @@ public class Main {
         System.out.print("Phone number: ");
         String phone = sc.nextLine();
         boolean hasLetter = phone.matches(".*\\p{L}.*");
-
 
         System.out.print("Email: ");
         String email = sc.nextLine();
@@ -413,31 +340,18 @@ public class Main {
         }
 
         DatabaseConfig db = DatabaseConfig.getInstance();
-        Connection conn = null;
-        PreparedStatement stmt = null;
+        String sql = "INSERT INTO customers (phone, email) VALUES (?, ?)";
 
-        try {
-            conn = DriverManager.getConnection(db.url, db.username, db.password);
+        try(Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
+            PreparedStatement pstmt =  conn.prepareStatement(sql)) {
 
-            String sql = "INSERT INTO customers (phone, email) VALUES (?, ?)";
-            stmt = conn.prepareStatement(sql);
-            stmt.setString(1, phone);
-            stmt.setString(2, email);
+            pstmt.setString(1, phone);
+            pstmt.setString(2, email);
 
-            stmt.executeUpdate();
+            pstmt.executeUpdate();
         } catch (SQLException e) {
             System.out.println("Error adding customer: " + e.getMessage());
-        } finally {
-            try {
-                if (stmt != null) stmt.close();
-            } catch (SQLException e){
-                System.out.println(e.getMessage());
-            }
-            try {
-                if (conn != null) conn.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
+            e.printStackTrace();
         }
     }
 
@@ -446,12 +360,14 @@ public class Main {
         System.out.println("\n=== Coffee Shop Statistics ===");
 
         DatabaseConfig db = DatabaseConfig.getInstance();
-        Connection conn = null;
-        Statement stmt = null;
-        ResultSet rs = null;
+        String topSql = "SELECT m.name, SUM(oi.quantity) as total_sold " +
+                "FROM order_items oi " +
+                "JOIN menu_items m ON oi.menu_item_id = m.id " +
+                "GROUP BY m.name " +
+                "ORDER BY total_sold DESC LIMIT 5";
 
-        try {
-            conn = DriverManager.getConnection(db.url, db.username, db.password);
+        try(Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
+            PreparedStatement pstmt = conn.prepareStatement(topSql)) {
 
             int customerCount = getCount(conn, "customers");
             int menuCount = getCount(conn, "menu_items");
@@ -464,73 +380,53 @@ public class Main {
             System.out.println("Total Revenue: " + revenue + "₸");
 
             System.out.println("\n=== Top Selling Items ===");
-            String topSql = "SELECT m.name, SUM(oi.quantity) as total_sold " +
-                    "FROM order_items oi " +
-                    "JOIN menu_items m ON oi.menu_item_id = m.id " +
-                    "GROUP BY m.name " +
-                    "ORDER BY total_sold DESC LIMIT 5";
 
-            stmt = conn.createStatement();
-            rs = stmt.executeQuery(topSql);
-
-            while (rs.next()) {
-                System.out.println(rs.getString("name") + ": " +
-                        rs.getInt("total_sold") + " sold");
+            try(ResultSet rs = pstmt.executeQuery()) {
+                while (rs.next()) {
+                    System.out.println(rs.getString("name") + ": " +
+                            rs.getInt("total_sold") + " sold");
+                }
             }
 
         } catch (SQLException e) {
             System.out.println("Database error: " + e.getMessage());
+            e.printStackTrace();
         }
     }
 
-    // ========== SOME methods ==========
+    // ========== Additional methods ==========
     private static int getCount(Connection conn, String table) throws SQLException {
         String sql = "SELECT COUNT(*) as count FROM " + table;
-        Statement stmt = conn.createStatement();
-        ResultSet rs = stmt.executeQuery(sql);
-        return (rs.next() ? rs.getInt("count") : 0);
+        PreparedStatement pstmt = conn.prepareStatement(sql);
+        try(ResultSet rs = pstmt.executeQuery()) {
+            return (rs.next() ? rs.getInt("count") : 0);
+        }
     }
 
     private static double getTotalRevenue(Connection conn) throws SQLException {
         String sql = "SELECT SUM(total_amount) as total FROM orders WHERE status != 'cancelled'";
-        Statement stmt = conn.createStatement();
-        ResultSet rs = stmt.executeQuery(sql);
-        return (rs.next() ? rs.getDouble("total") : 0);
+        PreparedStatement pstmt = conn.prepareStatement(sql);
+        try(ResultSet rs = pstmt.executeQuery()) {
+            return (rs.next() ? rs.getDouble("total") : 0);
+        }
     }
 
     private static double getItemPrice(int itemId) {
         DatabaseConfig db = DatabaseConfig.getInstance();
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
+        String sql = "SELECT price FROM menu_items WHERE id = ? AND is_available = true";
 
-        try {
-            conn = DriverManager.getConnection(db.url, db.username, db.password);
-            String sql = "SELECT price FROM menu_items WHERE id = ? AND is_available = true";
-            stmt = conn.prepareStatement(sql);
-            stmt.setInt(1, itemId);
-            rs = stmt.executeQuery();
-            return rs.next() ? rs.getDouble("price") : 0;
+        try(Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
+            PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, itemId);
+            try(ResultSet rs = pstmt.executeQuery()) {
+                return rs.next() ? rs.getDouble("price") : 0;
+            }
+
         } catch (SQLException e) {
+            System.out.println("Database error: " + e.getMessage());
+            e.printStackTrace();
             return 0;
-        } finally {
-            try {
-                if (rs != null) rs.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
-            try {
-                if (stmt != null) stmt.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
-            try {
-                if (conn != null) conn.close();
-            } catch (SQLException e) {
-                System.out.println(e.getMessage());
-            }
         }
-
     }
 
     private static int getLastCustomerId() {
@@ -538,14 +434,15 @@ public class Main {
         String sql = "SELECT MAX(id) FROM customers";
 
         try (Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(sql)) {
-
-            if (rs.next()) {
-                return rs.getInt(1);
+            PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            try (ResultSet rs = pstmt.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt(1);
+                }
             }
         } catch (SQLException e) {
             System.out.println(e.getMessage());
+            e.printStackTrace();
         }
         return 0;
     }
@@ -555,14 +452,15 @@ public class Main {
         String sql = "SELECT MAX(id) FROM orders";
 
         try (Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(sql)) {
-
-            if (rs.next()) {
-                return rs.getInt(1);
+            PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            try(ResultSet rs = pstmt.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt(1);
+                }
             }
         } catch (SQLException e) {
             System.out.println(e.getMessage());
+            e.printStackTrace();
         }
         return 0;
     }
@@ -572,14 +470,15 @@ public class Main {
         String sql = "SELECT MAX(id) FROM menu_items";
 
         try (Connection conn = DriverManager.getConnection(db.url, db.username, db.password);
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(sql)) {
-
-            if (rs.next()) {
-                return rs.getInt(1);
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+             try (ResultSet rs = pstmt.executeQuery()) {
+                 if (rs.next()) {
+                     return rs.getInt(1);
+                 }
             }
         } catch (SQLException e) {
             System.out.println(e.getMessage());
+            e.printStackTrace();
         }
         return 0;
     }
